@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { assertSafeId } from './ids.js';
 
 /**
  * Parsea un archivo .feature y genera un esqueleto de código para Cucumber (JS).
@@ -12,6 +13,8 @@ export function generateBddScaffold(taskId, projectRoot = process.cwd()) {
   if (!taskId) {
     throw new Error('El ID de la tarea es obligatorio para generar el scaffolding.');
   }
+  // Evitamos leer o escribir fuera de las carpetas del workflow
+  assertSafeId(taskId, 'ID de tarea');
 
   const featurePath = path.join(projectRoot, '.agents', 'workflow', 'features', `${taskId}.feature`);
   

@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "agt hook:stop"
+            "command": "node ./bin/agente-dev.js hook:stop"
           }
         ]
       }

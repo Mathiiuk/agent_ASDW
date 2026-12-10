@@ -32,6 +32,7 @@ import {
   installStopHook,
   DEFAULT_MAX_ATTEMPTS,
 } from '../src/index.js';
+import { AGENT_VERSION } from '../src/version.js';
 
 /**
  * Acumula valores de una opción repetible de Commander (ej: -p A -p B)
@@ -49,7 +50,7 @@ const program = new Command();
 program
   .name('agt')
   .description('CLI del Agente de Workflow Autónomo - Orquestador de Tareas y Ramas Git')
-  .version('1.2.0')
+  .version(AGENT_VERSION)
   .option('-C, --root <dir>', 'Raíz del proyecto sobre la que operar (default: AGT_PROJECT_ROOT o el directorio actual)');
 
 // Antes de cada comando fijamos la raíz del proyecto: todos los módulos usan process.cwd() por defecto
@@ -649,8 +650,10 @@ program
         // Protocolo de hooks de Claude Code: decision "block" + reason hace que el agente continúe
         console.log(JSON.stringify({ decision: 'block', reason: decision.reason }));
       }
-    } catch {
-      // Ante cualquier error el hook nunca debe impedir que el agente se detenga
+    } catch (error) {
+      // Ante cualquier error el hook nunca debe impedir que el agente se detenga,
+      // pero lo avisamos por stderr para que el fallo no pase inadvertido
+      console.error(`[agt hook:stop] ${error.message}`);
     }
     process.exit(0);
   });
@@ -665,8 +668,16 @@ program
   .action(() => {
     try {
       const res = installStopHook();
-      const msg = res.installed ? pc.green(`\nHook Stop registrado en ${res.path}\n`) : pc.yellow(`\nEl hook Stop ya estaba registrado en ${res.path}\n`);
+      let msg;
+      if (res.installed) {
+        msg = pc.green(`\nHook Stop registrado en ${res.path}`);
+      } else if (res.migrated) {
+        msg = pc.green(`\nHook Stop actualizado en ${res.path}`);
+      } else {
+        msg = pc.yellow(`\nEl hook Stop ya estaba registrado en ${res.path}`);
+      }
       console.log(msg);
+      console.log(pc.dim(`Comando: ${res.command}\n`));
     } catch (error) {
       console.error(pc.red(`\nError: ${error.message}\n`));
       process.exit(1);

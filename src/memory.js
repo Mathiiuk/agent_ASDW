@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { writeFileAtomic } from './fs-utils.js';
 import { listTasks } from './task-manager.js';
 
 /**
@@ -41,6 +42,27 @@ function extractImports(content) {
   }
 
   return imports;
+}
+
+/**
+ * Resuelve un import relativo al ID (ruta relativa al proyecto) del archivo que importa.
+ * Prueba la ruta exacta, con extensión y como carpeta con index.
+ *
+ * @param {string} specifier - Texto del import (ej: './git.js', '../src/db')
+ * @param {string} fromId - ID del archivo que importa (ej: 'src/task-manager.js')
+ * @param {Set<string>} knownIds - IDs de los archivos escaneados
+ * @returns {string|null} - ID del archivo importado, o null si es un paquete externo o no se encontró
+ */
+function resolveImport(specifier, fromId, knownIds) {
+  if (!specifier.startsWith('.')) {
+    return null;
+  }
+  const base = path.posix.normalize(path.posix.join(path.posix.dirname(fromId), specifier));
+  const candidates = [base];
+  for (const ext of ['.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.json']) {
+    candidates.push(`${base}${ext}`, `${base}/index${ext}`);
+  }
+  return candidates.find((c) => knownIds.has(c)) || null;
 }
 
 /**
@@ -99,6 +121,8 @@ export function buildKnowledgeGraph(projectRoot = process.cwd()) {
   }
 
   // 2. CONSTRUIMOS NODOS Y RELACIONES DE CÓDIGO
+  // IDs de todos los archivos escaneados, para resolver imports relativos al nodo real
+  const knownIds = new Set(allFiles.map((f) => path.relative(projectRoot, f).replace(/\\/g, '/')));
   for (const filePath of allFiles) {
     const relativePath = path.relative(projectRoot, filePath).replace(/\\/g, '/');
     const content = fs.readFileSync(filePath, 'utf-8');
@@ -118,10 +142,14 @@ export function buildKnowledgeGraph(projectRoot = process.cwd()) {
     nodes.push(node);
 
     for (const imp of imports) {
+      // "./git.js" desde src/task-manager.js se guarda como "src/git.js" (el ID del nodo),
+      // así las consultas encuentran quién depende de cada archivo
+      const resolved = resolveImport(imp, relativePath, knownIds);
       edges.push({
         from: relativePath,
-        to: imp,
+        to: resolved || imp,
         relation: 'depends_on',
+        ...(resolved ? {} : { external: true }),
       });
     }
   }
@@ -171,7 +199,7 @@ export function buildKnowledgeGraph(projectRoot = process.cwd()) {
   };
 
   const graphFile = path.join(projectRoot, MEMORY_PATHS.graph);
-  fs.writeFileSync(graphFile, JSON.stringify(graphData, null, 2), 'utf-8');
+  writeFileAtomic(graphFile, JSON.stringify(graphData, null, 2), 'utf-8');
 
   // 5. GENERAMOS CONTEXTO CONDENSADO EN MARKDOWN (.agents/memory/context.md)
   generateCompactContext(graphData, projectRoot);
@@ -219,7 +247,7 @@ function generateCompactContext(graphData, projectRoot = process.cwd()) {
     }
   }
 
-  fs.writeFileSync(contextFile, md, 'utf-8');
+  writeFileAtomic(contextFile, md, 'utf-8');
 }
 
 /**
@@ -250,8 +278,14 @@ export function recordLesson({
     }
   }
 
+  // ID correlativo: el anterior (últimos 4 dígitos de Date.now()) podía repetirse entre lecciones
+  const lastNumber = lessons.reduce((max, l) => {
+    const match = /^LES-(\d+)$/.exec(l.id || '');
+    return match ? Math.max(max, Number(match[1])) : max;
+  }, 0);
+
   const newEntry = {
-    id: `LES-${Date.now().toString().slice(-4)}`,
+    id: `LES-${String(lastNumber + 1).padStart(4, '0')}`,
     timestamp: new Date().toISOString(),
     category,
     lesson,
@@ -259,7 +293,7 @@ export function recordLesson({
   };
 
   lessons.push(newEntry);
-  fs.writeFileSync(lessonsPath, JSON.stringify(lessons, null, 2), 'utf-8');
+  writeFileAtomic(lessonsPath, JSON.stringify(lessons, null, 2), 'utf-8');
 
   // Re-sincronizamos el grafo y el contexto condensado
   buildKnowledgeGraph(projectRoot);

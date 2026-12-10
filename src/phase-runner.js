@@ -1,12 +1,14 @@
 // Importamos los módulos nativos de sistema de archivos y rutas
 import fs from 'node:fs';
 import path from 'node:path';
+import { writeFileAtomic } from './fs-utils.js';
 // Importamos js-yaml para persistir el estado del plan por fases
 import yaml from 'js-yaml';
 // Importamos las utilidades de tareas, validación y diagnóstico existentes en nuestro motor
 import { createTask, getTask, updateTask, updateTaskStatus } from './task-manager.js';
 import { runQualityGates } from './validator.js';
 import { diagnoseFailure, generateExecutionReport } from './workflow-runner.js';
+import { assertSafeId } from './ids.js';
 
 /**
  * Rutas relativas del modo de desarrollo por fases
@@ -55,6 +57,8 @@ function now() {
  * @returns {string} - Ruta absoluta del YAML de estado
  */
 function planPath(planId, projectRoot) {
+  // El ID del plan define la ruta del YAML y de la bitácora: lo validamos siempre
+  assertSafeId(planId, 'ID de plan');
   return path.join(projectRoot, PHASE_PATHS.plans, `${planId}.yml`);
 }
 
@@ -66,6 +70,7 @@ function planPath(planId, projectRoot) {
  * @returns {boolean} - true si la tarea ya existe
  */
 function taskExists(id, projectRoot) {
+  assertSafeId(id, 'ID de tarea');
   return fs.existsSync(path.join(projectRoot, '.agents', 'workflow', 'tasks', `${id}.yml`));
 }
 
@@ -188,13 +193,13 @@ export function savePhasePlan(plan, projectRoot = process.cwd()) {
   // Guardamos el estado interno en YAML
   const plansDir = path.join(projectRoot, PHASE_PATHS.plans);
   fs.mkdirSync(plansDir, { recursive: true });
-  fs.writeFileSync(planPath(plan.id, projectRoot), yaml.dump(plan, { indent: 2 }), 'utf-8');
+  writeFileAtomic(planPath(plan.id, projectRoot), yaml.dump(plan, { indent: 2 }), 'utf-8');
 
   // Regeneramos la bitácora legible en /docs
   const logsDir = path.join(projectRoot, PHASE_PATHS.logs);
   fs.mkdirSync(logsDir, { recursive: true });
   const logPath = path.join(logsDir, `${plan.id}.md`);
-  fs.writeFileSync(logPath, renderPhaseLog(plan), 'utf-8');
+  writeFileAtomic(logPath, renderPhaseLog(plan), 'utf-8');
   return logPath;
 }
 
@@ -292,7 +297,7 @@ export function startPhasedDevelopment({
 
   // Marcamos el plan como activo
   fs.mkdirSync(path.join(projectRoot, PHASE_PATHS.plans), { recursive: true });
-  fs.writeFileSync(path.join(projectRoot, PHASE_PATHS.active), id, 'utf-8');
+  writeFileAtomic(path.join(projectRoot, PHASE_PATHS.active), id, 'utf-8');
 
   const logPath = savePhasePlan(plan, projectRoot);
   return { plan, logPath };

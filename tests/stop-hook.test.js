@@ -11,7 +11,12 @@ import {
   getPhasePlan,
 } from '../src/phase-runner.js';
 import { getNextStep } from '../src/next-step.js';
-import { evaluateStopHook, installStopHook, STOP_HOOK_COMMAND } from '../src/stop-hook.js';
+import {
+  evaluateStopHook,
+  installStopHook,
+  getStopHookCommand,
+  LEGACY_STOP_HOOK_COMMAND,
+} from '../src/stop-hook.js';
 
 const CLI = path.resolve('bin/agente-dev.js');
 const passRunner = () => ({ allPassed: true, results: [{ gate: 'unit_tests', command: 'pnpm test', passed: true }] });
@@ -118,7 +123,32 @@ describe('Límite de intentos y hook Stop (src/stop-hook.js)', () => {
     const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf-8'));
     expect(settings.permissions.allow).toEqual(['Bash(pnpm test)']);
     expect(settings.hooks.Stop).toHaveLength(1);
-    expect(settings.hooks.Stop[0].hooks[0].command).toBe(STOP_HOOK_COMMAND);
+    expect(settings.hooks.Stop[0].hooks[0].command).toBe(getStopHookCommand(tempDir));
+  });
+
+  it('el comando del hook debe apuntar al bin de esta copia del agente, no al agt global', () => {
+    const command = getStopHookCommand(tempDir);
+    expect(command).not.toBe(LEGACY_STOP_HOOK_COMMAND);
+    expect(command).toContain(path.resolve('bin/agente-dev.js').replace(/\\/g, '/'));
+    // En el propio repositorio del agente se usa una ruta relativa portable
+    expect(getStopHookCommand(path.resolve('.'))).toBe('node ./bin/agente-dev.js hook:stop');
+  });
+
+  it('installStopHook debe migrar la entrada histórica `agt hook:stop` sin duplicarla', () => {
+    const settingsPath = path.join(tempDir, '.claude', 'settings.json');
+    fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
+    fs.writeFileSync(
+      settingsPath,
+      JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: LEGACY_STOP_HOOK_COMMAND }] }] } })
+    );
+
+    const res = installStopHook(tempDir);
+    expect(res).toMatchObject({ installed: false, migrated: true });
+
+    const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf-8'));
+    expect(settings.hooks.Stop).toHaveLength(1);
+    expect(settings.hooks.Stop[0].hooks).toEqual([{ type: 'command', command: getStopHookCommand(tempDir) }]);
+    expect(installStopHook(tempDir)).toMatchObject({ installed: false, migrated: false });
   });
 
   it('agt hook:stop debe imprimir decision block en JSON y salir con código 0', () => {
