@@ -1,17 +1,18 @@
 name: Continuous Delivery & Release
 
+# Se publica una release al subir un tag de versión (ej: git tag v1.3.0 && git push origin v1.3.0).
+# Antes el workflow se disparaba con push a main pero solo creaba la release para tags, así que nunca publicaba nada.
 on:
   push:
-    branches:
-      - main
+    tags:
+      - 'v*.*.*'
 
 permissions:
   contents: write
-  pull-requests: write
 
 jobs:
   release:
-    name: 🚀 Generar Release y Changelog
+    name: 🚀 Publicar Release en GitHub
     runs-on: ubuntu-latest
     steps:
       - name: 📥 Clonar Repositorio
@@ -30,6 +31,14 @@ jobs:
           version: 11
           run_install: false
 
+      - name: 🏷️ Verificar que el tag coincide con package.json
+        run: |
+          PKG_VERSION="v$(node -p "require('./package.json').version")"
+          if [ "$PKG_VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "El tag $GITHUB_REF_NAME no coincide con la versión de package.json ($PKG_VERSION)."
+            exit 1
+          fi
+
       - name: 📥 Instalar Dependencias
         run: pnpm install --frozen-lockfile
 
@@ -38,8 +47,21 @@ jobs:
           pnpm test
           pnpm test:bdd
 
-      - name: 🏷️ Crear Tag y Release en GitHub
+      - name: 📝 Extraer notas de la versión desde CHANGELOG.md
+        run: |
+          # Toma la sección "## [vX.Y.Z]" del tag hasta la siguiente versión
+          awk -v tag="$GITHUB_REF_NAME" '
+            index($0, "## [" tag "]") == 1 { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "No hay sección para $GITHUB_REF_NAME en CHANGELOG.md."
+            exit 1
+          fi
+
+      - name: 🚀 Crear Release en GitHub
         uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
         with:
-          generate_release_notes: true
+          name: ${{ github.ref_name }}
+          body_path: release-notes.md

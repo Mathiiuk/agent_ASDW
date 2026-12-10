@@ -48,11 +48,6 @@ jobs:
       - name: 🤖 Validar CLI del Agente
         run: node ./bin/agente-dev.js task:list
 
-      # Bloqueante: cualquier vulnerabilidad crítica rompe la CI
-      - name: 🛡️ Auditoría de Seguridad de Dependencias (críticas, bloqueante)
-        run: pnpm audit --audit-level=critical
-
-      # Informativo: las altas se reportan sin bloquear hasta resolver la de zod (GHSA-mrhx-c7xc-m3w5)
-      - name: 🛡️ Auditoría de Seguridad de Dependencias (altas, informativo)
+      # Bloqueante: cualquier vulnerabilidad alta o crítica rompe la CI
+      - name: 🛡️ Auditoría de Seguridad de Dependencias
         run: pnpm audit --audit-level=high
-        continue-on-error: true

@@ -52,4 +52,18 @@ describe('Módulo de Inicialización de Proyectos (src/init.js)', () => {
     expect(fs.existsSync(workflowFeatures)).toBe(true);
     expect(fs.existsSync(workflowExecutions)).toBe(true);
   });
+
+  it('debe registrar la versión del agente en .agents/VERSION e informar la anterior al actualizar', () => {
+    const pkgVersion = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf-8')).version;
+    const versionPath = path.join(tempProjectDir, '.agents', 'VERSION');
+
+    const first = initProject({ targetDir: tempProjectDir });
+    expect(first).toMatchObject({ version: pkgVersion, previousVersion: null });
+    expect(fs.readFileSync(versionPath, 'utf-8').trim()).toBe(pkgVersion);
+
+    // Simulamos un proyecto inicializado con una versión anterior y lo actualizamos
+    fs.writeFileSync(versionPath, '1.2.0\n');
+    expect(initProject({ targetDir: tempProjectDir })).toMatchObject({ version: pkgVersion, previousVersion: '1.2.0' });
+    expect(fs.readFileSync(versionPath, 'utf-8').trim()).toBe(pkgVersion);
+  });
 });

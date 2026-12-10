@@ -85,7 +85,11 @@ program
         copyCi: options.ci !== false,
       });
 
-      console.log(pc.green(`Proyecto inicializado.`));
+      if (result.previousVersion && result.previousVersion !== result.version) {
+        console.log(pc.green(`Proyecto actualizado: agente v${result.previousVersion} → v${result.version}.`));
+      } else {
+        console.log(pc.green(`Proyecto inicializado con el agente v${result.version}.`));
+      }
       console.log(pc.dim('Carpetas configuradas en .agents/:'));
       result.copiedFolders.forEach((f) => console.log(pc.dim(`  .agents/${f}/`)));
       console.log(pc.dim('Estructura de workflow creada:'));
