@@ -529,7 +529,12 @@ commands:
   unit_tests: "pnpm test"
   bdd_tests: "pnpm test:bdd"
   smoke_tests: "node ./bin/agente-dev.js --help"
+timeouts:            # opcional, en segundos (por defecto 600 por gate)
+  default: 300
+  unit_tests: 120
 ```
+
+Si un gate supera su timeout se cancela junto con todos sus procesos hijos y el diagnóstico lo reporta como `TIMEOUT`. La salida de cada gate se guarda recortada (inicio y final) y el diagnóstico incluye `locations` (archivo:línea) y un extracto con las líneas relevantes del error.
 
 El comando `agt task:verify <ID>` se asegura de que:
 1. El manifiesto cumpla con todos los campos obligatorios.

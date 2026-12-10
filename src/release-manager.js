@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { writeFileAtomic } from './fs-utils.js';
 import yaml from 'js-yaml';
 import { listTasks } from './task-manager.js';
 import { assertSafeId } from './ids.js';
@@ -70,7 +71,7 @@ export function generateRelease(version, projectRoot = process.cwd()) {
     currentChangelog = `# Changelog\n\n${releaseBlock}${currentChangelog}`;
   }
   
-  fs.writeFileSync(changelogPath, currentChangelog, 'utf-8');
+  writeFileAtomic(changelogPath, currentChangelog, 'utf-8');
 
   // 5. Actualizar el estado de los manifiestos YAML de las tareas
   const tasksDir = path.join(projectRoot, '.agents', 'workflow', 'tasks');
@@ -79,7 +80,7 @@ export function generateRelease(version, projectRoot = process.cwd()) {
     assertSafeId(task.id, 'ID de tarea');
     task.released_in = version;
     const taskYamlPath = path.join(tasksDir, `${task.id}.yml`);
-    fs.writeFileSync(taskYamlPath, yaml.dump(task, { indent: 2 }), 'utf-8');
+    writeFileAtomic(taskYamlPath, yaml.dump(task, { indent: 2 }), 'utf-8');
   }
 
   // 6. Actualizar versión en package.json (Si existe)
@@ -90,7 +91,7 @@ export function generateRelease(version, projectRoot = process.cwd()) {
       const pkgContent = fs.readFileSync(pkgPath, 'utf-8');
       const pkg = JSON.parse(pkgContent);
       pkg.version = version.replace(/^v/, ''); // Remover la 'v' inicial si la tiene
-      fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n', 'utf-8');
+      writeFileAtomic(pkgPath, JSON.stringify(pkg, null, 2) + '\n', 'utf-8');
       pkgUpdated = true;
     } catch (e) {
       // Ignorar si el JSON está malformado

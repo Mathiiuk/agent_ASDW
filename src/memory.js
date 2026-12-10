@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { writeFileAtomic } from './fs-utils.js';
 import { listTasks } from './task-manager.js';
 
 /**
@@ -171,7 +172,7 @@ export function buildKnowledgeGraph(projectRoot = process.cwd()) {
   };
 
   const graphFile = path.join(projectRoot, MEMORY_PATHS.graph);
-  fs.writeFileSync(graphFile, JSON.stringify(graphData, null, 2), 'utf-8');
+  writeFileAtomic(graphFile, JSON.stringify(graphData, null, 2), 'utf-8');
 
   // 5. GENERAMOS CONTEXTO CONDENSADO EN MARKDOWN (.agents/memory/context.md)
   generateCompactContext(graphData, projectRoot);
@@ -219,7 +220,7 @@ function generateCompactContext(graphData, projectRoot = process.cwd()) {
     }
   }
 
-  fs.writeFileSync(contextFile, md, 'utf-8');
+  writeFileAtomic(contextFile, md, 'utf-8');
 }
 
 /**
@@ -259,7 +260,7 @@ export function recordLesson({
   };
 
   lessons.push(newEntry);
-  fs.writeFileSync(lessonsPath, JSON.stringify(lessons, null, 2), 'utf-8');
+  writeFileAtomic(lessonsPath, JSON.stringify(lessons, null, 2), 'utf-8');
 
   // Re-sincronizamos el grafo y el contexto condensado
   buildKnowledgeGraph(projectRoot);

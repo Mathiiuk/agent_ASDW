@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { writeFileAtomic } from './fs-utils.js';
 import { fileURLToPath } from 'node:url';
 import { getNextStep } from './next-step.js';
 import { getActivePhasePlanId, getPhasePlan } from './phase-runner.js';
@@ -104,7 +105,7 @@ export function evaluateStopHook({ projectRoot = process.cwd(), maxIdleBlocks = 
   }
 
   fs.mkdirSync(path.dirname(statePath), { recursive: true });
-  fs.writeFileSync(statePath, JSON.stringify({ fingerprint, idleBlocks }), 'utf-8');
+  writeFileAtomic(statePath, JSON.stringify({ fingerprint, idleBlocks }), 'utf-8');
 
   const progress = step.progress ? ` (${step.progress.done}/${step.progress.total} fases en verde)` : '';
   const target = step.task ? ` ${step.task}` : '';
@@ -155,6 +156,6 @@ export function installStopHook(projectRoot = process.cwd()) {
   }
 
   fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
-  fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + '\n', 'utf-8');
+  writeFileAtomic(settingsPath, JSON.stringify(settings, null, 2) + '\n', 'utf-8');
   return { path: settingsPath, installed: !found, migrated, command };
 }

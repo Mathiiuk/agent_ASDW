@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { writeFileAtomic } from './fs-utils.js';
 import yaml from 'js-yaml';
 import { formatBranchName, checkoutBranch, isGitRepo } from './git.js';
 import { assertSafeId } from './ids.js';
+import { VALID_STATUSES } from './validator.js';
 
 /**
  * Rutas relativas estándar de los directorios de trabajo y plantillas dentro de .agents/
@@ -128,7 +130,7 @@ export function createTask({
   };
 
   const yamlContent = yaml.dump(manifestData, { indent: 2 });
-  fs.writeFileSync(taskYamlPath, yamlContent, 'utf-8');
+  writeFileAtomic(taskYamlPath, yamlContent, 'utf-8');
   createdFiles.push(taskYamlPath);
 
   // 2. GENERACIÓN DE LA ESPECIFICACIÓN (docs/workflow/specs/<ID>.md)
@@ -273,10 +275,14 @@ export function listTasks(projectRoot = process.cwd()) {
  * @returns {object} - Manifiesto actualizado
  */
 export function updateTaskStatus(id, newStatus, projectRoot = process.cwd()) {
+  // Solo se aceptan los estados de la máquina de estados del workflow (evita valores arbitrarios vía MCP/CLI)
+  if (!VALID_STATUSES.includes(newStatus)) {
+    throw new Error(`Estado inválido: ${JSON.stringify(newStatus)}. Debe ser uno de: ${VALID_STATUSES.join(', ')}.`);
+  }
   const taskYamlPath = path.join(projectRoot, DIRS.tasks, `${id}.yml`);
   const taskData = getTask(id, projectRoot);
   taskData.status = newStatus;
-  fs.writeFileSync(taskYamlPath, yaml.dump(taskData, { indent: 2 }), 'utf-8');
+  writeFileAtomic(taskYamlPath, yaml.dump(taskData, { indent: 2 }), 'utf-8');
   return taskData;
 }
 
@@ -293,6 +299,6 @@ export function updateTask(id, changes, projectRoot = process.cwd()) {
   // Combinamos los datos actuales con los cambios recibidos
   const taskData = { ...getTask(id, projectRoot), ...changes };
   // Persistimos el manifiesto actualizado
-  fs.writeFileSync(taskYamlPath, yaml.dump(taskData, { indent: 2 }), 'utf-8');
+  writeFileAtomic(taskYamlPath, yaml.dump(taskData, { indent: 2 }), 'utf-8');
   return taskData;
 }
