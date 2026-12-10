@@ -1,5 +1,8 @@
 export * from './git.js';
 
+// Exportamos la validación de IDs seguros (se usan en rutas de archivos y ramas)
+export * from './ids.js';
+
 export * from './task-manager.js';
 
 export * from './validator.js';

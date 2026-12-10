@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import yaml from 'js-yaml';
 import { listTasks } from './task-manager.js';
+import { assertSafeId } from './ids.js';
 
 /**
  * Genera una nueva versión de release, procesando tareas en estado DONE
@@ -74,6 +75,8 @@ export function generateRelease(version, projectRoot = process.cwd()) {
   // 5. Actualizar el estado de los manifiestos YAML de las tareas
   const tasksDir = path.join(projectRoot, '.agents', 'workflow', 'tasks');
   for (const task of tasksToRelease) {
+    // El ID viene del contenido del YAML: lo validamos antes de usarlo como nombre de archivo
+    assertSafeId(task.id, 'ID de tarea');
     task.released_in = version;
     const taskYamlPath = path.join(tasksDir, `${task.id}.yml`);
     fs.writeFileSync(taskYamlPath, yaml.dump(task, { indent: 2 }), 'utf-8');

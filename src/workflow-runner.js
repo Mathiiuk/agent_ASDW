@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getTask, updateTaskStatus } from './task-manager.js';
 import { runQualityGates } from './validator.js';
+import { assertSafeId } from './ids.js';
 
 /**
  * Analiza los resultados fallidos de los Quality Gates para extraer un diagnóstico estructurado.
@@ -51,6 +52,7 @@ export function diagnoseFailure(results) {
  * @returns {string} - Ruta absoluta del archivo de reporte generado
  */
 export function generateExecutionReport(id, summary, projectRoot = process.cwd()) {
+  assertSafeId(id, 'ID de tarea');
   const executionsDir = path.join(projectRoot, '.agents', 'workflow', 'executions');
   if (!fs.existsSync(executionsDir)) {
     fs.mkdirSync(executionsDir, { recursive: true });

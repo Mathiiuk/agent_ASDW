@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import yaml from 'js-yaml';
 import { formatBranchName, checkoutBranch, isGitRepo } from './git.js';
+import { assertSafeId } from './ids.js';
 
 /**
  * Rutas relativas estándar de los directorios de trabajo y plantillas dentro de .agents/
@@ -77,6 +78,8 @@ export function createTask({
   if (!title) {
     throw new Error('El título de la tarea es obligatorio.');
   }
+  // El ID se usa para construir rutas y nombres de rama: lo validamos antes de escribir nada
+  assertSafeId(id, 'ID de tarea');
 
   ensureWorkflowDirs(projectRoot);
 
@@ -210,6 +213,8 @@ export function createTask({
  * @returns {object} - Objeto JavaScript con los datos del manifiesto
  */
 export function getTask(id, projectRoot = process.cwd()) {
+  // Evitamos leer (o luego escribir) archivos fuera de .agents/workflow/tasks
+  assertSafeId(id, 'ID de tarea');
   let taskYamlPath = path.join(projectRoot, DIRS.tasks, `${id}.yml`);
   if (!fs.existsSync(taskYamlPath)) {
     const fallbackPath = path.join(projectRoot, 'docs', 'workflow', 'tasks', `${id}.yml`);

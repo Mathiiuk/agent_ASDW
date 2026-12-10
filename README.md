@@ -424,8 +424,9 @@ Acciones posibles: `IMPLEMENT_FEATURE`, `FIX_BUG`, `RUN_HEALTHCHECK`, `FIX_HOTFI
 
 **2. Hook Stop (Claude Code): no termina antes de tiempo.** `agt init` (o `agt hook:install`) registra en `.claude/settings.json`:
 ```json
-{ "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "agt hook:stop" } ] } ] } }
+{ "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "node \"/ruta/al/agente/bin/agente-dev.js\" hook:stop" } ] } ] } }
 ```
+El comando apunta al `bin` de la copia del agente que hizo la instalación (en el propio repositorio del agente, `node ./bin/agente-dev.js hook:stop`), en lugar de depender del `agt` global, que podría ser otra versión. Si tu `settings.json` tiene el formato anterior (`agt hook:stop`), `agt hook:install` lo migra.
 Cuando la IA intenta terminar su turno con el plan sin completar, el hook responde `{"decision": "block", "reason": "..."}` con la siguiente acción, y la IA continúa sola.
 
 Salvaguardas contra bucles y gasto de tokens:
@@ -583,7 +584,7 @@ Para llevar las reglas, skills y plantillas nuevas a un proyecto que ya usa el a
 | `phase:check` dice que el modo no está activo | Inícialo con `agt phase:start`, o pasa el ID: `agt phase:check PLAN-001`. |
 | `phase:health` dice que hay fases sin check | Ejecuta `agt phase:check` hasta que todas las fases estén en verde. |
 | El plan quedó `BLOCKED` | Se alcanzó el límite de intentos. Revisa el reporte de la fase y el diagnóstico en la bitácora, corrige y ejecuta `agt phase:resume -n "..."`. |
-| Claude Code no se detiene | El hook Stop detectó trabajo pendiente: mira `agt next`. Para desactivarlo, quita `agt hook:stop` de `.claude/settings.json`. |
+| Claude Code no se detiene | El hook Stop detectó trabajo pendiente: mira `agt next`. Para desactivarlo, quita la entrada `... hook:stop` de `.claude/settings.json`. |
 | El cliente MCP no ve herramientas | Verifica que `agt mcp` arranque sin errores en una terminal y que el cliente se abra en la raíz del proyecto. |
 
 ---

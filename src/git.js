@@ -1,4 +1,5 @@
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
+import { assertSafeId } from './ids.js';
 
 /**
  * Convierte un texto con espacios, mayúsculas o caracteres especiales en un 'slug' limpio y seguro para ramas de Git.
@@ -32,8 +33,11 @@ export function slugify(text) {
  * @returns {string} - Nombre formateado de la rama Git
  */
 export function formatBranchName(type, id, title) {
-  const branchType = (type || 'feat').toLowerCase();
+  // El tipo se reduce a un slug [a-z0-9-]: nunca puede aportar metacaracteres ni "/" extra
+  const branchType = slugify(type) || 'feat';
   const cleanId = (id || 'TASK').trim();
+  // El ID se valida con el mismo formato seguro que se usa para las rutas de archivos
+  assertSafeId(cleanId, 'ID de tarea');
   const slug = slugify(title);
 
   // Si hay slug, lo concatenamos al ID; de lo contrario solo usamos el ID
@@ -43,18 +47,38 @@ export function formatBranchName(type, id, title) {
 }
 
 /**
- * Ejecuta un comando de Git de forma síncrona en el directorio de trabajo especificado.
- * 
- * @param {string} command - Comando de Git a ejecutar (ej: 'git status')
+ * Ejecuta Git de forma síncrona SIN pasar por una shell: los argumentos viajan como lista,
+ * así que ningún valor (nombre de rama, ID) puede inyectar comandos adicionales.
+ *
+ * @param {string[]} args - Argumentos de Git (ej: ['status', '--short'])
  * @param {string} cwd - Directorio donde se ejecuta el comando (por defecto el directorio actual)
  * @returns {string} - Salida estándar en texto limpio
  */
-function runGit(command, cwd = process.cwd()) {
-  return execSync(command, {
+function runGit(args, cwd = process.cwd()) {
+  return execFileSync('git', args, {
     cwd,
     encoding: 'utf-8',
     stdio: ['pipe', 'pipe', 'pipe'], // Ocultamos errores directos para manejarlos en JS
   }).trim();
+}
+
+/**
+ * Verifica que un nombre de rama sea válido para Git y no pueda interpretarse como opción.
+ *
+ * @param {string} branchName - Nombre de rama a validar
+ * @param {string} cwd - Directorio de trabajo
+ */
+function assertValidBranchName(branchName, cwd) {
+  // Un nombre que empieza con "-" sería leído por Git como una opción (ej: --upload-pack)
+  if (typeof branchName !== 'string' || !branchName || branchName.startsWith('-')) {
+    throw new Error(`Nombre de rama inválido: ${JSON.stringify(branchName)}`);
+  }
+  try {
+    // Git valida las reglas oficiales de nombres de referencias
+    runGit(['check-ref-format', '--branch', branchName], cwd);
+  } catch {
+    throw new Error(`Nombre de rama inválido para Git: ${JSON.stringify(branchName)}`);
+  }
 }
 
 /**
@@ -65,7 +89,7 @@ function runGit(command, cwd = process.cwd()) {
  */
 export function isGitRepo(cwd = process.cwd()) {
   try {
-    const output = runGit('git rev-parse --is-inside-work-tree', cwd);
+    const output = runGit(['rev-parse', '--is-inside-work-tree'], cwd);
     return output === 'true';
   } catch {
     // Si el comando falla, no es un repositorio Git
@@ -80,15 +104,15 @@ export function isGitRepo(cwd = process.cwd()) {
  * @returns {string} - Nombre de la rama activa (ej: 'main' o 'feat/AGT-0001')
  */
 export function getCurrentBranch(cwd = process.cwd()) {
-  let branch = runGit('git branch --show-current', cwd);
+  let branch = runGit(['branch', '--show-current'], cwd);
   
   // Fallback para entornos CI en "detached HEAD" (ej. GitHub Actions)
   if (!branch) {
     try {
-      branch = runGit('git rev-parse --abbrev-ref HEAD', cwd);
+      branch = runGit(['rev-parse', '--abbrev-ref', 'HEAD'], cwd);
       if (branch === 'HEAD') {
         // Sigue detached, usar variable de entorno de GitHub o short hash
-        branch = process.env.GITHUB_HEAD_REF || process.env.GITHUB_REF_NAME || runGit('git rev-parse --short HEAD', cwd);
+        branch = process.env.GITHUB_HEAD_REF || process.env.GITHUB_REF_NAME || runGit(['rev-parse', '--short', 'HEAD'], cwd);
       }
     } catch {
       branch = '';
@@ -104,7 +128,7 @@ export function getCurrentBranch(cwd = process.cwd()) {
  * @returns {boolean} - True si hay cambios pendientes, False si está limpio
  */
 export function hasUncommittedChanges(cwd = process.cwd()) {
-  const status = runGit('git status --short', cwd);
+  const status = runGit(['status', '--short'], cwd);
   // Si la salida no está vacía, existen cambios sin confirmar
   return status.length > 0;
 }
@@ -118,7 +142,7 @@ export function hasUncommittedChanges(cwd = process.cwd()) {
  */
 export function branchExists(branchName, cwd = process.cwd()) {
   try {
-    runGit(`git rev-parse --verify refs/heads/${branchName}`, cwd);
+    runGit(['rev-parse', '--verify', '--quiet', `refs/heads/${branchName}`], cwd);
     return true;
   } catch {
     return false;
@@ -135,6 +159,8 @@ export function branchExists(branchName, cwd = process.cwd()) {
  * @returns {{ success: boolean, branch: string, created: boolean }} - Resultado de la operación
  */
 export function checkoutBranch(branchName, { createIfNotExists = true, cwd = process.cwd() } = {}) {
+  // Rechazamos nombres que Git no acepta o que podrían leerse como opciones
+  assertValidBranchName(branchName, cwd);
   const exists = branchExists(branchName, cwd);
 
   // Si ya estamos en esa misma rama, no hacemos nada adicional
@@ -145,13 +171,13 @@ export function checkoutBranch(branchName, { createIfNotExists = true, cwd = pro
 
   if (exists) {
     // Si la rama ya existe, simplemente conmutamos a ella
-    runGit(`git checkout ${branchName}`, cwd);
+    runGit(['checkout', branchName, '--'], cwd);
     return { success: true, branch: branchName, created: false };
   }
 
   if (createIfNotExists) {
     // Si no existe y se solicitó crearla, usamos checkout -b
-    runGit(`git checkout -b ${branchName}`, cwd);
+    runGit(['checkout', '-b', branchName], cwd);
     return { success: true, branch: branchName, created: true };
   }
 

@@ -649,8 +649,10 @@ program
         // Protocolo de hooks de Claude Code: decision "block" + reason hace que el agente continúe
         console.log(JSON.stringify({ decision: 'block', reason: decision.reason }));
       }
-    } catch {
-      // Ante cualquier error el hook nunca debe impedir que el agente se detenga
+    } catch (error) {
+      // Ante cualquier error el hook nunca debe impedir que el agente se detenga,
+      // pero lo avisamos por stderr para que el fallo no pase inadvertido
+      console.error(`[agt hook:stop] ${error.message}`);
     }
     process.exit(0);
   });
@@ -665,8 +667,16 @@ program
   .action(() => {
     try {
       const res = installStopHook();
-      const msg = res.installed ? pc.green(`\nHook Stop registrado en ${res.path}\n`) : pc.yellow(`\nEl hook Stop ya estaba registrado en ${res.path}\n`);
+      let msg;
+      if (res.installed) {
+        msg = pc.green(`\nHook Stop registrado en ${res.path}`);
+      } else if (res.migrated) {
+        msg = pc.green(`\nHook Stop actualizado en ${res.path}`);
+      } else {
+        msg = pc.yellow(`\nEl hook Stop ya estaba registrado en ${res.path}`);
+      }
       console.log(msg);
+      console.log(pc.dim(`Comando: ${res.command}\n`));
     } catch (error) {
       console.error(pc.red(`\nError: ${error.message}\n`));
       process.exit(1);

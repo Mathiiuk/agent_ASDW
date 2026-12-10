@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { getNextStep } from './next-step.js';
 import { getActivePhasePlanId, getPhasePlan } from './phase-runner.js';
 
@@ -14,9 +15,42 @@ const STOP_STATE_PATH = path.join('.agents', 'workflow', 'phases', 'stop-hook.js
 export const DEFAULT_MAX_IDLE_BLOCKS = 2;
 
 /**
- * Comando que se registra en el hook Stop de Claude Code
+ * Comando histórico del hook Stop. Dependía del `agt` global, que puede apuntar a otra copia
+ * del agente (otra carpeta u otra versión) y fallar en silencio. Se conserva para migrarlo.
  */
-export const STOP_HOOK_COMMAND = 'agt hook:stop';
+export const LEGACY_STOP_HOOK_COMMAND = 'agt hook:stop';
+
+/**
+ * Ruta absoluta del ejecutable de esta copia del agente (bin/agente-dev.js)
+ */
+const AGENT_BIN = fileURLToPath(new URL('../bin/agente-dev.js', import.meta.url));
+
+/**
+ * Calcula el comando del hook Stop para un proyecto, ligado a ESTA copia del agente.
+ * - Si el proyecto es el propio repositorio del agente, usa una ruta relativa (portable entre máquinas).
+ * - Si no, usa la ruta absoluta del bin de la copia instalada que ejecutó la instalación.
+ *
+ * @param {string} [projectRoot=process.cwd()] - Directorio raíz del proyecto
+ * @returns {string} - Comando a registrar en .claude/settings.json
+ */
+export function getStopHookCommand(projectRoot = process.cwd()) {
+  const localBin = path.join(projectRoot, 'bin', 'agente-dev.js');
+  if (fs.existsSync(localBin) && path.resolve(localBin) === path.resolve(AGENT_BIN)) {
+    return 'node ./bin/agente-dev.js hook:stop';
+  }
+  // Barras normales: el comando lo ejecuta una shell (bash en Windows) y así evitamos escapes
+  return `node "${AGENT_BIN.replace(/\\/g, '/')}" hook:stop`;
+}
+
+/**
+ * Indica si un comando de hook pertenece al hook Stop de este agente (actual o histórico)
+ *
+ * @param {string} command - Comando registrado
+ * @returns {boolean} - true si es nuestro hook Stop
+ */
+function isAgentStopHook(command) {
+  return typeof command === 'string' && (command === LEGACY_STOP_HOOK_COMMAND || /agente-dev\.js"? hook:stop$/.test(command));
+}
 
 /**
  * Huella del progreso del plan: cambia cada vez que se ejecuta un check o un healthcheck.
@@ -95,17 +129,32 @@ export function installStopHook(projectRoot = process.cwd()) {
     settings = JSON.parse(fs.readFileSync(settingsPath, 'utf-8'));
   }
 
+  const command = getStopHookCommand(projectRoot);
   settings.hooks = settings.hooks || {};
   settings.hooks.Stop = settings.hooks.Stop || [];
-  const alreadyInstalled = settings.hooks.Stop.some((group) =>
-    (group.hooks || []).some((h) => h.command === STOP_HOOK_COMMAND)
-  );
-  if (alreadyInstalled) {
-    return { path: settingsPath, installed: false };
+
+  let found = false;
+  let migrated = false;
+  for (const group of settings.hooks.Stop) {
+    for (const hook of group.hooks || []) {
+      if (!isAgentStopHook(hook.command)) continue;
+      found = true;
+      // Migramos entradas viejas (`agt hook:stop`) u obsoletas al comando ligado a esta copia
+      if (hook.command !== command) {
+        hook.command = command;
+        migrated = true;
+      }
+    }
   }
 
-  settings.hooks.Stop.push({ hooks: [{ type: 'command', command: STOP_HOOK_COMMAND }] });
+  if (found && !migrated) {
+    return { path: settingsPath, installed: false, migrated: false, command };
+  }
+  if (!found) {
+    settings.hooks.Stop.push({ hooks: [{ type: 'command', command }] });
+  }
+
   fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
   fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + '\n', 'utf-8');
-  return { path: settingsPath, installed: true };
+  return { path: settingsPath, installed: !found, migrated, command };
 }

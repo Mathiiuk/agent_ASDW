@@ -7,6 +7,7 @@ import yaml from 'js-yaml';
 import { createTask, getTask, updateTask, updateTaskStatus } from './task-manager.js';
 import { runQualityGates } from './validator.js';
 import { diagnoseFailure, generateExecutionReport } from './workflow-runner.js';
+import { assertSafeId } from './ids.js';
 
 /**
  * Rutas relativas del modo de desarrollo por fases
@@ -55,6 +56,8 @@ function now() {
  * @returns {string} - Ruta absoluta del YAML de estado
  */
 function planPath(planId, projectRoot) {
+  // El ID del plan define la ruta del YAML y de la bitácora: lo validamos siempre
+  assertSafeId(planId, 'ID de plan');
   return path.join(projectRoot, PHASE_PATHS.plans, `${planId}.yml`);
 }
 
@@ -66,6 +69,7 @@ function planPath(planId, projectRoot) {
  * @returns {boolean} - true si la tarea ya existe
  */
 function taskExists(id, projectRoot) {
+  assertSafeId(id, 'ID de tarea');
   return fs.existsSync(path.join(projectRoot, '.agents', 'workflow', 'tasks', `${id}.yml`));
 }
 
