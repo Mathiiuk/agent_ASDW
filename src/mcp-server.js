@@ -25,6 +25,7 @@ import {
   resumePhasedPlan,
 } from './index.js';
 import { resolveProjectRoot, PROJECT_ROOT_ENV } from './project-root.js';
+import { AGENT_VERSION } from './version.js';
 
 /**
  * Catálogo de herramientas del Agente expuestas vía MCP.
@@ -336,7 +337,7 @@ export const TOOL_HANDLERS = {
  */
 export async function startMcpServer() {
   const server = new Server(
-    { name: 'agente-dev-mcp', version: '1.2.0' },
+    { name: 'agente-dev-mcp', version: AGENT_VERSION },
     { capabilities: { tools: {} } }
   );
 

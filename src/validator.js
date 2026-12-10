@@ -151,11 +151,63 @@ export function validateManifest(manifest) {
 }
 
 /**
- * Obtiene el comando por defecto para un quality gate si no está especificado en el manifiesto.
+ * Lockfiles que identifican a cada gestor de paquetes, en orden de prioridad
  */
-function getDefaultGateCommand(gateName, projectRoot) {
+const LOCKFILES = [
+  ['pnpm-lock.yaml', 'pnpm'],
+  ['yarn.lock', 'yarn'],
+  ['bun.lock', 'bun'],
+  ['bun.lockb', 'bun'],
+  ['package-lock.json', 'npm'],
+];
+
+/**
+ * Opción de cada gestor para ejecutar sobre otra carpeta, y su forma de correr binarios locales
+ */
+const PM_SYNTAX = {
+  npm: { dirFlag: '--prefix', exec: 'npx' },
+  pnpm: { dirFlag: '--dir', exec: 'pnpm exec' },
+  yarn: { dirFlag: '--cwd', exec: 'yarn' },
+  bun: { dirFlag: '--cwd', exec: 'bunx' },
+};
+
+/**
+ * Detecta el gestor de paquetes de una carpeta: campo "packageManager" de package.json o lockfile.
+ * Antes los gates por defecto usaban siempre npm, aunque el proyecto usara pnpm.
+ *
+ * @param {string} dir - Carpeta a inspeccionar
+ * @returns {'npm'|'pnpm'|'yarn'|'bun'|null} - Gestor detectado, o null si no hay indicios
+ */
+export function detectPackageManager(dir) {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf-8'));
+    // Ej: "packageManager": "pnpm@11.2.2"
+    const declared = String(pkg.packageManager || '').split('@')[0];
+    if (PM_SYNTAX[declared]) {
+      return declared;
+    }
+  } catch {
+    // Sin package.json legible: seguimos con los lockfiles
+  }
+  const match = LOCKFILES.find(([file]) => fs.existsSync(path.join(dir, file)));
+  return match ? match[1] : null;
+}
+
+/**
+ * Obtiene el comando por defecto para un quality gate si no está especificado en el manifiesto,
+ * usando el gestor de paquetes del proyecto (npm si no se detecta ninguno).
+ *
+ * @param {string} gateName - Nombre del gate
+ * @param {string} projectRoot - Directorio raíz del proyecto
+ * @returns {string|null} - Comando, o null si el gate no tiene comando por defecto
+ */
+export function getDefaultGateCommand(gateName, projectRoot) {
   const hasFrontend = fs.existsSync(path.join(projectRoot, 'frontend', 'package.json'));
-  const prefix = hasFrontend ? 'npm --prefix frontend' : 'npm';
+  // En monorepos con frontend/ el lockfile puede estar en frontend/ o en la raíz
+  const pm =
+    (hasFrontend && detectPackageManager(path.join(projectRoot, 'frontend'))) || detectPackageManager(projectRoot) || 'npm';
+  const syntax = PM_SYNTAX[pm];
+  const prefix = hasFrontend ? `${pm} ${syntax.dirFlag} frontend` : pm;
 
   switch (gateName) {
     case 'build':
@@ -163,7 +215,7 @@ function getDefaultGateCommand(gateName, projectRoot) {
     case 'lint':
       return `${prefix} run lint`;
     case 'typecheck':
-      return hasFrontend ? 'node frontend/node_modules/typescript/bin/tsc -b frontend' : 'npx tsc --noEmit';
+      return hasFrontend ? 'node frontend/node_modules/typescript/bin/tsc -b frontend' : `${syntax.exec} tsc --noEmit`;
     case 'security':
       return `${prefix} audit`;
     case 'unit_tests':

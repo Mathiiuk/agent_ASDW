@@ -64,12 +64,14 @@ export function generateRelease(version, projectRoot = process.cwd()) {
     currentChangelog = fs.readFileSync(changelogPath, 'utf-8');
   }
 
-  // Insertar el nuevo bloque al inicio (después del título principal si lo hay, o directamente al principio)
-  if (currentChangelog.startsWith('# Changelog')) {
-    currentChangelog = currentChangelog.replace('# Changelog\n', `# Changelog\n\n${releaseBlock}`);
-  } else {
-    currentChangelog = `# Changelog\n\n${releaseBlock}${currentChangelog}`;
-  }
+  // Respetamos el fin de línea del archivo: con CRLF (Windows) el reemplazo de '# Changelog\n'
+  // no encontraba el título y la release no se insertaba
+  const eol = currentChangelog.includes('\r\n') ? '\r\n' : '\n';
+  const block = releaseBlock.replace(/\n/g, eol);
+  // Insertamos el bloque justo después del título principal (si existe) y antes de las releases previas
+  const titleMatch = /^# Changelog[^\r\n]*(\r?\n|$)/.exec(currentChangelog);
+  const rest = titleMatch ? currentChangelog.slice(titleMatch[0].length).replace(/^(\r?\n)+/, '') : currentChangelog;
+  currentChangelog = `# Changelog${eol}${eol}${block}${rest}`;
   
   writeFileAtomic(changelogPath, currentChangelog, 'utf-8');
 

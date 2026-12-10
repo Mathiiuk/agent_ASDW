@@ -164,7 +164,8 @@ export function generateExecutionReport(id, summary, projectRoot = process.cwd()
   if (summary.success) {
     markdown += `Todos los Quality Gates pasaron satisfactoriamente en ${summary.iterations} iteración(es).\n`;
   } else {
-    markdown += `Se alcanzó el límite de intentos sin lograr que todos los gates estuvieran en verde. Diagnóstico generado:\n\n`;
+    // Mensaje neutro: el reporte también se genera tras un solo check fallido del modo por fases
+    markdown += `Los Quality Gates no quedaron en verde tras ${summary.iterations} iteración(es). Diagnóstico generado:\n\n`;
     summary.diagnostics.forEach((diag) => {
       markdown += `- **Gate ${diag.gate}** [${diag.category}]: ${diag.suggestion}\n`;
       // Ubicaciones detectadas en la salida: el punto de partida de la corrección
