@@ -36,14 +36,14 @@
   "author": "Matias Krepchuk <krepchukmatias@outlook.com>",
   "license": "MIT",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "commander": "^12.1.0",
     "js-yaml": "^4.1.0",
     "picocolors": "^1.1.0"
   },
   "devDependencies": {
     "@cucumber/cucumber": "^13.2.1",
-    "vitest": "^2.1.0"
+    "vitest": "^4.1.12"
   },
   "repository": {
     "type": "git",
