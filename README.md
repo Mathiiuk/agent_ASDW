@@ -566,15 +566,42 @@ pnpm test:bdd
 
 ## 🔁 Actualizar el Agente
 
-Si instalaste desde el repositorio clonado y lo enlazaste con `npm link`, basta con actualizar el clon (el enlace apunta a él):
+El agente se versiona con [SemVer](https://semver.org/lang/es/): cada versión publicada tiene un tag `vX.Y.Z` y una release en GitHub con sus notas (tomadas de `CHANGELOG.md`).
+
+**1. Actualizar la CLI.** Si la instalaste desde el repositorio clonado y la enlazaste con `npm link`, el enlace apunta al clon: basta con llevar el clon a la versión deseada.
 
 ```bash
 cd /ruta/a/agent_ASDW
-git pull
+git fetch --tags
+git checkout v1.3.0        # una versión publicada (o `git checkout main && git pull` para lo último)
 pnpm install
+agt --version              # debe mostrar 1.3.0
 ```
 
-Para llevar las reglas, skills y plantillas nuevas a un proyecto que ya usa el agente, vuelve a ejecutar `agt init` en ese proyecto. Sobrescribe `.agents/rules`, `.agents/skills`, `.agents/templates` y `.agents/examples`, pero **no** toca tus tareas (`.agents/workflow/`), tu memoria (`.agents/memory/`) ni los archivos de reglas de IDE, CI, tareas de VS Code o hooks que ya existan (para regenerarlos, bórralos antes).
+Si `agt --version` muestra otra versión, tu `agt` global apunta a otra copia: ejecuta `npm link` dentro del clon que quieras usar.
+
+**2. Actualizar cada proyecto.** Ejecuta `agt init` en la raíz del proyecto:
+
+```bash
+cd /ruta/a/mi-proyecto
+cat .agents/VERSION        # versión con la que se inicializó (no existe si fue antes de la 1.3.0)
+agt init                   # informa: "Proyecto actualizado: agente v1.2.0 → v1.3.0"
+```
+
+`agt init`:
+- **Sobrescribe** `.agents/rules`, `.agents/skills`, `.agents/templates` y `.agents/examples` (si personalizaste alguno, revisa el diff con Git antes de commitear).
+- **Migra** el hook Stop de `.claude/settings.json` al formato actual.
+- **Actualiza** `.agents/VERSION`.
+- **No toca** tus tareas y planes (`.agents/workflow/`), tu memoria (`.agents/memory/`) ni los archivos de reglas de IDE, CI, tareas de VS Code o el hook pre-commit que ya existan (para regenerarlos, bórralos antes).
+
+**Publicar una versión nueva (mantenedores).** Con los cambios ya en `main`: sube la versión en `package.json`, agrega su sección `## [vX.Y.Z]` en `CHANGELOG.md`, y luego:
+
+```bash
+git tag v1.3.0
+git push origin v1.3.0
+```
+
+El workflow `release.yml` verifica que el tag coincida con `package.json`, corre los tests y publica la release en GitHub.
 
 ---
 

@@ -1,5 +1,28 @@
 # Changelog
 
+## [v1.3.0] - 2026-12-09
+
+Release de endurecimiento: seguridad, robustez del bucle autónomo y consistencia.
+
+### 🛡️ Seguridad
+- **[AGT-0015]** Los IDs de tareas y planes se validan antes de usarse como rutas (evita escribir fuera de `.agents/workflow` con IDs como `../../x`).
+- **[AGT-0015]** Git se ejecuta sin shell (`execFileSync`) y los nombres de rama se validan: un tipo o ID malicioso ya no puede ejecutar comandos.
+- **[AGT-0015]** El hook Stop apunta al `bin` de la copia del agente que lo instaló en lugar del `agt` global; `agt hook:install` y `agt init` migran la entrada anterior `agt hook:stop`.
+- Dependencias: SDK MCP 1.32, vitest 4 y lockfile regenerado; `pnpm audit` sin vulnerabilidades. La CI bloquea en severidad alta.
+
+### 🐛 Correcciones (Fixes)
+- **[AGT-0016]** Quality gates con timeout configurable (`timeouts` en el manifiesto, 600 s por defecto) que mata el árbol de procesos completo; salidas de más de 1 MB ya no hacen fallar el gate.
+- **[AGT-0016]** Diagnóstico con categorías `TIMEOUT`, `TYPECHECK_ERROR`, `LINT_ERROR` y `RUNTIME_ERROR`, ubicaciones `archivo:línea` y extracto acotado del error. `SyntaxError` ya no se clasifica como aserción.
+- **[AGT-0016]** Escrituras atómicas de manifiestos, planes y memoria; `update_task_status` rechaza estados inexistentes.
+- **[AGT-0017]** Los gates por defecto usan el gestor de paquetes del proyecto (pnpm, yarn, bun o npm).
+- **[AGT-0017]** El grafo de memoria resuelve los imports relativos al archivo real; IDs de lecciones correlativos.
+- **[AGT-0017]** La release respeta un `CHANGELOG.md` con fines de línea CRLF.
+
+### 📦 Mantenimiento
+- La versión de la CLI y del servidor MCP se lee de `package.json`.
+- `agt init` registra la versión del agente en `.agents/VERSION` del proyecto.
+- Las releases se publican en GitHub al subir un tag `vX.Y.Z`.
+
 ## [v1.2.0] - 2026-10-24
 
 Desarrollado con el propio modo por fases del agente: plan `PLAN-002` (bitácora en `docs/bitacora/PLAN-002.md`).

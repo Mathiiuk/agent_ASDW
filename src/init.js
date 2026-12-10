@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installStopHook } from './stop-hook.js';
+import { AGENT_VERSION } from './version.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -74,6 +75,11 @@ export function initProject({ targetDir = process.cwd(), copyCucumber = true, co
       copiedFolders.push(folder);
     }
   }
+
+  // Registramos qué versión del agente instaló las reglas y skills, para saber si el proyecto está desactualizado
+  const versionPath = path.join(targetAgentsDir, 'VERSION');
+  const previousVersion = fs.existsSync(versionPath) ? fs.readFileSync(versionPath, 'utf-8').trim() || null : null;
+  fs.writeFileSync(versionPath, `${AGENT_VERSION}\n`, 'utf-8');
 
   // 3. Creamos la estructura limpia de directorios para el workflow de tareas
   const workflowSubdirs = ['tasks', 'specs', 'plans', 'tests', 'features', 'executions', 'guides', 'phases'];
@@ -263,6 +269,8 @@ exit 0
 
   return {
     targetDir,
+    version: AGENT_VERSION,
+    previousVersion,
     copiedFolders,
     createdWorkflowDirs,
     ciCreated,
